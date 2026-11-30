@@ -1,1 +1,985 @@
-<!doctype html><title>Zero-Trace FS</title>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Aryan Singh Chandel">
+<meta name="keywords" content="deniable encryption, plausible deniability, hidden volumes, authenticated encryption, Argon2id, file systems">
+
+<title>Zero-Trace FS: A Header-less Deniable Block Vault with Keyed Slot Permutations</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-ab69e8fb9780dd08c21c7a593c271447.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<meta name="citation_title" content="Zero-Trace FS: A Header-less Deniable Block Vault with Keyed Slot Permutations">
+<meta name="citation_abstract" content="Encrypting a file hides its contents but not the fact that something is hidden. Deniable file systems aim to remove that second signal. This report describes Zero-Trace FS, a small, open-source deniable vault in Python. A vault is one file of uniformly random bytes with no header, magic number or visible structure. Each volume is bound to a password through Argon2id, stores its data as AES-256-GCM records in a keyed pseudo-random permutation of the slots of its own region, and keeps its index inside the same encrypted blocks. Two volumes in disjoint regions give a TrueCrypt-style outer/hidden pair with no possibility of one overwriting the other. We evaluate the format empirically (byte statistics of populated versus fresh vaults, used versus unused slots, throughput and unlock latency), state precisely what it does and does not protect against, and list its known limits, in particular multi-snapshot adversaries and leakage from the surrounding operating system. The implementation, tests and evaluation scripts are included.
+">
+<meta name="citation_keywords" content="deniable encryption,plausible deniability,hidden volumes,authenticated encryption,Argon2id,file systems">
+<meta name="citation_author" content="Aryan Singh Chandel">
+<meta name="citation_language" content="en">
+<meta name="citation_reference" content="citation_title=The steganographic file system; citation_author=Ross J. Anderson; citation_author=Roger M. Needham; citation_author=Adi Shamir; citation_publication_date=1998; citation_cover_date=1998; citation_year=1998; citation_volume=1525; citation_firstpage=73; citation_lastpage=82; citation_conference_title=Information hiding, second international workshop; citation_conference=Springer; citation_series_title=Lecture notes in computer science;">
+<meta name="citation_reference" content="citation_title=DEFY: A deniable, encrypted file system for log-structured storage; citation_author=Timothy M. Peters; citation_author=Mark A. Gondree; citation_author=Zachary N. J. Peterson; citation_publication_date=2015; citation_cover_date=2015; citation_year=2015; citation_doi=10.14722/ndss.2015.23078; citation_conference_title=22nd annual network and distributed system security symposium (NDSS); citation_conference=The Internet Society;">
+<meta name="citation_reference" content="citation_title=Toward robust hidden volumes using write-only oblivious RAM; citation_author=Erik-Oliver Blass; citation_author=Travis Mayberry; citation_author=Guevara Noubir; citation_author=Kaan Onarlioglu; citation_publication_date=2014; citation_cover_date=2014; citation_year=2014; citation_firstpage=203; citation_lastpage=214; citation_conference_title=Proceedings of the 2014 ACM SIGSAC conference on computer and communications security (CCS); citation_conference=ACM;">
+<meta name="citation_reference" content="citation_title=Defeating encrypted and deniable file systems: TrueCrypt v5.1a and the case of the tattling OS and applications; citation_author=Alexei Czeskis; citation_author=David J. St. Hilaire; citation_author=Karl Koscher; citation_author=Steven D. Gribble; citation_author=Tadayoshi Kohno; citation_author=Bruce Schneier; citation_publication_date=2008; citation_cover_date=2008; citation_year=2008; citation_conference_title=3rd USENIX workshop on hot topics in security (HotSec 08); citation_conference=USENIX Association;">
+<meta name="citation_reference" content="citation_title=Argon2 memory-hard function for password hashing and proof-of-work applications; citation_author=Alex Biryukov; citation_author=Daniel Dinu; citation_author=Dmitry Khovratovich; citation_author=Simon Josefsson; citation_publication_date=2021; citation_cover_date=2021; citation_year=2021; citation_technical_report_institution=Internet Research Task Force; citation_technical_report_number=9106;">
+</head>
+
+<body class="quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<header id="title-block-header" class="quarto-title-block default toc-left page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Zero-Trace FS: A Header-less Deniable Block Vault with Keyed Slot Permutations</h1>
+          </div>
+
+    
+    <div class="quarto-title-meta-container">
+      <div class="quarto-title-meta-column-start">
+            <div class="quarto-title-meta-author">
+          <div class="quarto-title-meta-heading">Author</div>
+          <div class="quarto-title-meta-heading">Affiliation</div>
+          
+                <div class="quarto-title-meta-contents">
+            <p class="author">Aryan Singh Chandel <a href="mailto:shiroonigami23@gmail.com" class="quarto-title-author-email"><i class="bi bi-envelope"></i></a> <a href="https://orcid.org/0009-0007-2131-9570" class="quarto-title-author-orcid" aria-label="ORCID profile for Aryan Singh Chandel"> <img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAA2ZpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDUuMC1jMDYwIDYxLjEzNDc3NywgMjAxMC8wMi8xMi0xNzozMjowMCAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0UmVmPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VSZWYjIiB4bWxuczp4bXA9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC8iIHhtcE1NOk9yaWdpbmFsRG9jdW1lbnRJRD0ieG1wLmRpZDo1N0NEMjA4MDI1MjA2ODExOTk0QzkzNTEzRjZEQTg1NyIgeG1wTU06RG9jdW1lbnRJRD0ieG1wLmRpZDozM0NDOEJGNEZGNTcxMUUxODdBOEVCODg2RjdCQ0QwOSIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDozM0NDOEJGM0ZGNTcxMUUxODdBOEVCODg2RjdCQ0QwOSIgeG1wOkNyZWF0b3JUb29sPSJBZG9iZSBQaG90b3Nob3AgQ1M1IE1hY2ludG9zaCI+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOkZDN0YxMTc0MDcyMDY4MTE5NUZFRDc5MUM2MUUwNEREIiBzdFJlZjpkb2N1bWVudElEPSJ4bXAuZGlkOjU3Q0QyMDgwMjUyMDY4MTE5OTRDOTM1MTNGNkRBODU3Ii8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+84NovQAAAR1JREFUeNpiZEADy85ZJgCpeCB2QJM6AMQLo4yOL0AWZETSqACk1gOxAQN+cAGIA4EGPQBxmJA0nwdpjjQ8xqArmczw5tMHXAaALDgP1QMxAGqzAAPxQACqh4ER6uf5MBlkm0X4EGayMfMw/Pr7Bd2gRBZogMFBrv01hisv5jLsv9nLAPIOMnjy8RDDyYctyAbFM2EJbRQw+aAWw/LzVgx7b+cwCHKqMhjJFCBLOzAR6+lXX84xnHjYyqAo5IUizkRCwIENQQckGSDGY4TVgAPEaraQr2a4/24bSuoExcJCfAEJihXkWDj3ZAKy9EJGaEo8T0QSxkjSwORsCAuDQCD+QILmD1A9kECEZgxDaEZhICIzGcIyEyOl2RkgwAAhkmC+eAm0TAAAAABJRU5ErkJggg=="></a></p>
+          </div>
+                <div class="quarto-title-meta-contents">
+                    <p class="affiliation">
+                        Rustamji Institute of Technology, Gwalior, India
+                      </p>
+                  </div>
+                    </div>
+        
+        <div class="quarto-title-meta">
+
+                      
+          
+                
+              </div>
+      </div>
+      <div class="quarto-title-meta-column-end quarto-other-formats-target">
+      <div class="quarto-alternate-formats"><div class="quarto-title-meta-heading">Other Formats</div><div class="quarto-title-meta-contents"><p><a href="index.pdf"><i class="bi bi-file-pdf"></i>PDF</a></p></div></div></div>
+    </div>
+
+    <div>
+      <div class="abstract">
+        <div class="block-title">Abstract</div>
+        <p>Encrypting a file hides its contents but not the fact that something is hidden. Deniable file systems aim to remove that second signal. This report describes Zero-Trace FS, a small, open-source deniable vault in Python. A vault is one file of uniformly random bytes with no header, magic number or visible structure. Each volume is bound to a password through Argon2id, stores its data as AES-256-GCM records in a keyed pseudo-random permutation of the slots of its own region, and keeps its index inside the same encrypted blocks. Two volumes in disjoint regions give a TrueCrypt-style outer/hidden pair with no possibility of one overwriting the other. We evaluate the format empirically (byte statistics of populated versus fresh vaults, used versus unused slots, throughput and unlock latency), state precisely what it does and does not protect against, and list its known limits, in particular multi-snapshot adversaries and leakage from the surrounding operating system. The implementation, tests and evaluation scripts are included.</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="keywords">
+        <div class="block-title">Keywords</div>
+        <p>deniable encryption, plausible deniability, hidden volumes, authenticated encryption, Argon2id, file systems</p>
+      </div>
+    </div>
+
+    <div class="quarto-other-links-text-target">
+    </div>  </div>
+</header><div id="quarto-content" class="page-columns page-rows-contents page-layout-article toc-left">
+<div id="quarto-sidebar-toc-left" class="sidebar toc-left">
+  <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction"><span class="header-section-number">1</span> Introduction</a></li>
+  <li><a href="#sec-design" id="toc-sec-design" class="nav-link" data-scroll-target="#sec-design"><span class="header-section-number">2</span> Design</a>
+  <ul class="collapse">
+  <li><a href="#vault-layout" id="toc-vault-layout" class="nav-link" data-scroll-target="#vault-layout"><span class="header-section-number">2.1</span> Vault layout</a></li>
+  <li><a href="#keys" id="toc-keys" class="nav-link" data-scroll-target="#keys"><span class="header-section-number">2.2</span> Keys</a></li>
+  <li><a href="#slots-and-the-keyed-permutation" id="toc-slots-and-the-keyed-permutation" class="nav-link" data-scroll-target="#slots-and-the-keyed-permutation"><span class="header-section-number">2.3</span> Slots and the keyed permutation</a></li>
+  <li><a href="#index-and-allocation" id="toc-index-and-allocation" class="nav-link" data-scroll-target="#index-and-allocation"><span class="header-section-number">2.4</span> Index and allocation</a></li>
+  <li><a href="#hidden-volumes" id="toc-hidden-volumes" class="nav-link" data-scroll-target="#hidden-volumes"><span class="header-section-number">2.5</span> Hidden volumes</a></li>
+  <li><a href="#deletion-and-scrubbing" id="toc-deletion-and-scrubbing" class="nav-link" data-scroll-target="#deletion-and-scrubbing"><span class="header-section-number">2.6</span> Deletion and scrubbing</a></li>
+  </ul></li>
+  <li><a href="#sec-impl" id="toc-sec-impl" class="nav-link" data-scroll-target="#sec-impl"><span class="header-section-number">3</span> Implementation</a></li>
+  <li><a href="#sec-eval" id="toc-sec-eval" class="nav-link" data-scroll-target="#sec-eval"><span class="header-section-number">4</span> Evaluation</a>
+  <ul class="collapse">
+  <li><a href="#is-a-populated-vault-distinguishable-from-noise" id="toc-is-a-populated-vault-distinguishable-from-noise" class="nav-link" data-scroll-target="#is-a-populated-vault-distinguishable-from-noise"><span class="header-section-number">4.1</span> Is a populated vault distinguishable from noise?</a></li>
+  <li><a href="#used-versus-unused-slots" id="toc-used-versus-unused-slots" class="nav-link" data-scroll-target="#used-versus-unused-slots"><span class="header-section-number">4.2</span> Used versus unused slots</a></li>
+  <li><a href="#throughput-and-unlock-time" id="toc-throughput-and-unlock-time" class="nav-link" data-scroll-target="#throughput-and-unlock-time"><span class="header-section-number">4.3</span> Throughput and unlock time</a></li>
+  </ul></li>
+  <li><a href="#sec-threat" id="toc-sec-threat" class="nav-link" data-scroll-target="#sec-threat"><span class="header-section-number">5</span> Threat model and limits</a></li>
+  <li><a href="#sec-related" id="toc-sec-related" class="nav-link" data-scroll-target="#sec-related"><span class="header-section-number">6</span> Related work</a></li>
+  <li><a href="#conclusion" id="toc-conclusion" class="nav-link" data-scroll-target="#conclusion"><span class="header-section-number">7</span> Conclusion</a></li>
+  <li><a href="#reproducing-this-report" id="toc-reproducing-this-report" class="nav-link" data-scroll-target="#reproducing-this-report">Reproducing this report</a></li>
+  </ul>
+</nav>
+</div>
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+</div>
+<main class="content quarto-banner-title-block" id="quarto-document-content" tabindex="-1">
+
+
+
+  
+
+
+<section id="introduction" class="level2" data-number="1">
+<h2 data-number="1" class="anchored" data-anchor-id="introduction"><span class="header-section-number">1</span> Introduction</h2>
+<p>Disk encryption protects confidentiality, but an encrypted volume announces itself. An adversary who can compel a user to reveal a key learns that there was something to reveal, and the user has no credible way to say the volume is empty. Deniable file systems attack this problem: the stored bytes should be consistent with there being no further data at all. The idea goes back to the steganographic file system of Anderson, Needham and Shamir <span class="citation" data-cites="anderson1998stegfs">(<a href="#ref-anderson1998stegfs" role="doc-biblioref">Anderson et al. 1998</a>)</span>, whose second construction fills a partition with random data and hides files inside it so that an attacker without the key cannot tell whether a file exists, even with complete access to the hardware and software.</p>
+<p>Zero-Trace FS is a compact implementation of that idea built for study and for personal use on a single file. It has three design goals:</p>
+<ol type="1">
+<li><strong>No structure.</strong> The vault has no header, signature, version field or cleartext index. Any byte range is compatible with uniform noise.</li>
+<li><strong>Independence of volumes.</strong> Several passwords can open several volumes in one vault, and creating or writing one cannot damage another.</li>
+<li><strong>Integrity.</strong> Every record is authenticated, so corruption and tampering are detected instead of silently returning wrong data.</li>
+</ol>
+<p>This report is the v1.0 write-up of the project. It documents the format (<a href="#sec-design" class="quarto-xref">Section&nbsp;2</a>), the implementation (<a href="#sec-impl" class="quarto-xref">Section&nbsp;3</a>), an experimental evaluation (<a href="#sec-eval" class="quarto-xref">Section&nbsp;4</a>), the threat model (<a href="#sec-threat" class="quarto-xref">Section&nbsp;5</a>) and related work (<a href="#sec-related" class="quarto-xref">Section&nbsp;6</a>).</p>
+</section>
+<section id="sec-design" class="level2" data-number="2">
+<h2 data-number="2" class="anchored" data-anchor-id="sec-design"><span class="header-section-number">2</span> Design</h2>
+<section id="vault-layout" class="level3" data-number="2.1">
+<h3 data-number="2.1" class="anchored" data-anchor-id="vault-layout"><span class="header-section-number">2.1</span> Vault layout</h3>
+<p>A vault is a file whose length is a multiple of the block size <span class="math inline">\(B = 4096\)</span> bytes and whose content is initially read from the operating system’s cryptographic random source. Slot 0 stores a 32-byte salt in its first bytes. The remaining <span class="math inline">\(N-1\)</span> slots are divided into <span class="math inline">\(L\)</span> equal, contiguous regions (default <span class="math inline">\(L=2\)</span>). A volume lives in one region and never touches another.</p>
+<p>Because the salt is itself random, slot 0 is indistinguishable from every other slot. Nothing in the file records <span class="math inline">\(L\)</span>, the KDF parameters, or whether any volume exists.</p>
+</section>
+<section id="keys" class="level3" data-number="2.2">
+<h3 data-number="2.2" class="anchored" data-anchor-id="keys"><span class="header-section-number">2.2</span> Keys</h3>
+<p>For a password <span class="math inline">\(p\)</span> and vault salt <span class="math inline">\(s\)</span>, the volume key material is <span class="math inline">\(K = \mathrm{Argon2id}(p, s)\)</span> with 64 output bytes, using the Argon2id variant standardised in RFC 9106 <span class="citation" data-cites="rfc9106">(<a href="#ref-rfc9106" role="doc-biblioref">Biryukov et al. 2021</a>)</span>. HKDF-SHA-256 then derives two independent 256-bit keys: an AES-GCM key <span class="math inline">\(K_{enc}\)</span> and a permutation key <span class="math inline">\(K_{perm}\)</span>. The default profile is <span class="math inline">\(t=3\)</span> passes, 64 MiB of memory and 4 lanes; a <code>paranoid</code> profile uses 256 MiB. Since the format has no header, the profile is part of the format and must be supplied when a volume is opened.</p>
+</section>
+<section id="slots-and-the-keyed-permutation" class="level3" data-number="2.3">
+<h3 data-number="2.3" class="anchored" data-anchor-id="slots-and-the-keyed-permutation"><span class="header-section-number">2.3</span> Slots and the keyed permutation</h3>
+<p>Within its region of <span class="math inline">\(R\)</span> slots, a volume owns a pseudo-random permutation <span class="math inline">\(\pi\)</span> of <span class="math inline">\(\{0,\dots,R-1\}\)</span>, produced by a Fisher–Yates shuffle driven by SHAKE-256 keyed with <span class="math inline">\(K_{perm}\)</span>. Logical block <span class="math inline">\(j\)</span> is stored in physical slot <span class="math inline">\(\mathrm{start}+\pi(j)\)</span>. Consequently the physical positions used by a volume depend on its password, so an observer sees neither contiguous files nor a predictable index location.</p>
+<p>Each slot holds one record: a random 12-byte nonce, 4068 bytes of ciphertext and a 16-byte GCM tag. The associated data binds the logical block number, so moving a valid record to a different position fails authentication. Overhead is <span class="math inline">\(1-4068/4096 \approx 0.68\%\)</span> of the capacity.</p>
+</section>
+<section id="index-and-allocation" class="level3" data-number="2.4">
+<h3 data-number="2.4" class="anchored" data-anchor-id="index-and-allocation"><span class="header-section-number">2.4</span> Index and allocation</h3>
+<p>The index (a compressed JSON map of directories and files to block lists, plus the free list) is stored in the same record format from logical block 0 upwards. File data is allocated from the last logical block downwards. The two ranges grow towards each other, and an allocation that would collide with the index raises a <code>VaultFullError</code>. A volume is found by decrypting logical block 0 with the derived key: success means the volume exists, an authentication failure means <em>wrong password or no volume here</em>. The two cases produce the same error, byte for byte.</p>
+</section>
+<section id="hidden-volumes" class="level3" data-number="2.5">
+<h3 data-number="2.5" class="anchored" data-anchor-id="hidden-volumes"><span class="header-section-number">2.5</span> Hidden volumes</h3>
+<p>Creating a volume in region 0 with one password and in region 1 with another yields an outer and a hidden volume. Their slots are disjoint by construction, which removes the classic hidden-volume hazard that writing to the outer volume overwrites hidden data. The price is capacity: each volume can use at most <span class="math inline">\(1/L\)</span> of the vault. A user who is compelled can disclose the outer password; the hidden region is then a set of slots that are indistinguishable from the unused remainder of the outer volume.</p>
+</section>
+<section id="deletion-and-scrubbing" class="level3" data-number="2.6">
+<h3 data-number="2.6" class="anchored" data-anchor-id="deletion-and-scrubbing"><span class="header-section-number">2.6</span> Deletion and scrubbing</h3>
+<p>Deleting a file overwrites its slots with fresh random bytes after the new index has been committed, so stale ciphertext does not remain and a crash cannot leave the index pointing at erased blocks. <code>scrub</code> rewrites all free slots of a region so that later writes are not the only slots that ever change. Destroying slot 0 crypto-erases every volume at once.</p>
+</section>
+</section>
+<section id="sec-impl" class="level2" data-number="3">
+<h2 data-number="3" class="anchored" data-anchor-id="sec-impl"><span class="header-section-number">3</span> Implementation</h2>
+<p>The code is a Python package (<code>ztfs</code>) of about 1,000 lines over the <code>cryptography</code> library:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Module</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>ztfs/vault.py</code></td>
+<td>format, regions, permutation, index, block I/O, file API</td>
+</tr>
+<tr class="even">
+<td><code>ztfs/kdf.py</code></td>
+<td>Argon2id profiles and HKDF key separation</td>
+</tr>
+<tr class="odd">
+<td><code>ztfs/fuseops.py</code></td>
+<td>POSIX operations and FUSE mount</td>
+</tr>
+<tr class="even">
+<td><code>ztfs/cli.py</code></td>
+<td><code>ztfs</code> command (<code>init</code>, <code>create</code>, <code>put</code>, <code>get</code>, <code>ls</code>, <code>rm</code>, <code>mv</code>, <code>scrub</code>, <code>audit</code>, <code>wipe</code>, <code>mount</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>ztfs/analysis.py</code></td>
+<td>noise statistics used by the audit command and the evaluation</td>
+</tr>
+<tr class="even">
+<td><code>app.py</code></td>
+<td>optional Streamlit interface</td>
+</tr>
+</tbody>
+</table>
+<p>The suite of 41 automated tests covers round trips, wrong-password behaviour, hidden-volume coexistence, tamper and block-swap detection, secure deletion, block reuse, capacity limits, the command line, the FUSE operation layer (and a real kernel mount in continuous integration), and the statistical properties discussed next.</p>
+</section>
+<section id="sec-eval" class="level2" data-number="4">
+<h2 data-number="4" class="anchored" data-anchor-id="sec-eval"><span class="header-section-number">4</span> Evaluation</h2>
+<p>All numbers come from <code>bench/run_eval.py</code> (raw output in <code>bench/results.json</code>) on a 2-core cloud virtual machine with Python 3.13 and the <code>fast</code> KDF profile unless stated otherwise.</p>
+<section id="is-a-populated-vault-distinguishable-from-noise" class="level3" data-number="4.1">
+<h3 data-number="4.1" class="anchored" data-anchor-id="is-a-populated-vault-distinguishable-from-noise"><span class="header-section-number">4.1</span> Is a populated vault distinguishable from noise?</h3>
+<p>We built 8 MiB vaults holding one outer and one hidden volume with 1.5 MB of plaintext each, choosing plaintext that is as regular as possible, and compared them with a never-written vault. For each we report Shannon entropy, the chi-square statistic of the byte histogram standardised to <span class="math inline">\(z=(\chi^2-255)/\sqrt{510}\)</span> (approximately <span class="math inline">\(N(0,1)\)</span> for uniform data), the fraction of one bits, and the number of repeated 4 KiB blocks.</p>
+<div id="tbl-noise" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-noise-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Byte statistics of the whole vault file.
+</figcaption>
+<div aria-describedby="tbl-noise-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Plaintext</th>
+<th>Entropy (bits/byte)</th>
+<th><span class="math inline">\(z\)</span></th>
+<th>one-bit fraction</th>
+<th>repeated blocks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>none (fresh vault)</td>
+<td>7.999979</td>
+<td>-0.53</td>
+<td>0.50007</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>zeros</td>
+<td>7.999973</td>
+<td>2.42</td>
+<td>0.49996</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td>repeated text</td>
+<td>7.999980</td>
+<td>-0.90</td>
+<td>0.50010</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>counting bytes 0–255</td>
+<td>7.999981</td>
+<td>-1.63</td>
+<td>0.50005</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td>random</td>
+<td>7.999975</td>
+<td>1.69</td>
+<td>0.50005</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>All <span class="math inline">\(|z|\)</span> values are within the range expected for uniform data and no 4 KiB block repeats, even when the plaintext is a long run of identical bytes. This is the expected consequence of authenticated encryption with a fresh random nonce per record. It is evidence consistent with, not a proof of, indistinguishability; the argument rests on the security of AES-GCM.</p>
+</section>
+<section id="used-versus-unused-slots" class="level3" data-number="4.2">
+<h3 data-number="4.2" class="anchored" data-anchor-id="used-versus-unused-slots"><span class="header-section-number">4.2</span> Used versus unused slots</h3>
+<p>An adversary comparing the slots that hold data with those that do not would hope to find a difference. Over 60 independent vaults, each with 900 kB of zero bytes stored, the standardised chi-square of the concatenated used slots had mean 0.29 (standard deviation 1.09) and of the unused slots mean -0.10 (standard deviation 0.93); both match the standard-normal null (<a href="#fig-used" class="quarto-xref">Figure&nbsp;1</a>).</p>
+<div id="fig-used" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-used-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="docs/figures/used_vs_free.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Figure&nbsp;1: Distribution of the standardised chi-square statistic for used versus unused slots across 60 vaults."><img src="docs/figures/used_vs_free.png" class="img-fluid figure-img" style="width:70.0%"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-used-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Distribution of the standardised chi-square statistic for used versus unused slots across 60 vaults.
+</figcaption>
+</figure>
+</div>
+</section>
+<section id="throughput-and-unlock-time" class="level3" data-number="4.3">
+<h3 data-number="4.3" class="anchored" data-anchor-id="throughput-and-unlock-time"><span class="header-section-number">4.3</span> Throughput and unlock time</h3>
+<p>Writes include an authenticated encryption per 4 KiB record plus an index commit and <code>fsync</code>; reads include one decryption per record.</p>
+<div id="fig-thr" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-thr-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="docs/figures/throughput.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Figure&nbsp;2: Read and write throughput by file size."><img src="docs/figures/throughput.png" class="img-fluid figure-img" style="width:70.0%"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-thr-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: Read and write throughput by file size.
+</figcaption>
+</figure>
+</div>
+<p>Reads sustained roughly 400–670 MiB/s and writes 70–320 MiB/s in these runs (<a href="#fig-thr" class="quarto-xref">Figure&nbsp;2</a>); small files are dominated by the fixed cost of the index commit. Unlocking is dominated by Argon2id: the default profile took about 0.11 s and the <code>paranoid</code> profile about 0.69 s on this machine, against under 1 ms for the test-only <code>fast</code> profile. These figures are from one machine and one run set and are meant as orders of magnitude.</p>
+</section>
+</section>
+<section id="sec-threat" class="level2" data-number="5">
+<h2 data-number="5" class="anchored" data-anchor-id="sec-threat"><span class="header-section-number">5</span> Threat model and limits</h2>
+<p><strong>What is protected.</strong> Against an adversary who obtains a single copy of the vault file and has no password: contents, file names, sizes, directory structure and the number of volumes are hidden; tampering with any record is detected; wrong-password and no-volume cases cannot be told apart.</p>
+<p><strong>What is not protected.</strong></p>
+<ul>
+<li><em>Multiple snapshots.</em> An adversary who sees the vault at two points in time sees which slots changed. Writes concentrate on a volume’s own slots, so this can reveal that a hidden region is in use. Schemes designed for this stronger adversary pay a real cost, for example the write-only ORAM of HIVE <span class="citation" data-cites="blass2014hive">(<a href="#ref-blass2014hive" role="doc-biblioref">Blass et al. 2014</a>)</span> and the log-structured design of DEFY <span class="citation" data-cites="peters2015defy">(<a href="#ref-peters2015defy" role="doc-biblioref">Peters et al. 2015</a>)</span>. Zero-Trace FS offers only a mitigation: <code>scrub</code> rewrites all free slots of a region so the pattern of changes is wider than the live data.</li>
+<li><em>The environment.</em> Czeskis et al.&nbsp;showed that the operating system and applications leak evidence of hidden data through recent-file lists, indexers and logs even when the file system itself is deniable <span class="citation" data-cites="czeskis2008tattling">(<a href="#ref-czeskis2008tattling" role="doc-biblioref">Czeskis et al. 2008</a>)</span>. Zero-Trace FS does nothing about this and cannot.</li>
+<li><em>Rollback and truncation.</em> An older copy of the vault is internally consistent, so replacing the file by an earlier snapshot is not detected.</li>
+<li><em>Existence of the vault file.</em> A 64 MiB file of random bytes is itself suspicious on some systems.</li>
+<li><em>Memory and weak passwords.</em> Keys live in Python memory and are not zeroised. Security against password guessing is limited by the password and by Argon2id’s cost.</li>
+<li><em>Capacity leak by design.</em> With the default two regions each volume can use at most half of the vault, and an adversary who learns the format learns that.</li>
+<li><em>No independent audit.</em> The code and design have only been reviewed by the author.</li>
+</ul>
+</section>
+<section id="sec-related" class="level2" data-number="6">
+<h2 data-number="6" class="anchored" data-anchor-id="sec-related"><span class="header-section-number">6</span> Related work</h2>
+<p>The steganographic file system <span class="citation" data-cites="anderson1998stegfs">(<a href="#ref-anderson1998stegfs" role="doc-biblioref">Anderson et al. 1998</a>)</span> is the common ancestor; its randomised-partition construction is the model for the vault. DEFY <span class="citation" data-cites="peters2015defy">(<a href="#ref-peters2015defy" role="doc-biblioref">Peters et al. 2015</a>)</span> targets flash storage with a log-structured design and considers a snapshot adversary with several deniability levels, and HIVE <span class="citation" data-cites="blass2014hive">(<a href="#ref-blass2014hive" role="doc-biblioref">Blass et al. 2014</a>)</span> gives hidden volumes with security definitions against multi-snapshot adversaries using a write-only ORAM. The practical weaknesses of deployed hidden volumes are documented by Czeskis et al. <span class="citation" data-cites="czeskis2008tattling">(<a href="#ref-czeskis2008tattling" role="doc-biblioref">Czeskis et al. 2008</a>)</span>. Zero-Trace FS deliberately sits at the simple end: it reproduces the single-snapshot guarantees with a small, testable code base and states its limits openly.</p>
+</section>
+<section id="conclusion" class="level2" data-number="7">
+<h2 data-number="7" class="anchored" data-anchor-id="conclusion"><span class="header-section-number">7</span> Conclusion</h2>
+<p>Zero-Trace FS v1.0 delivers a complete vault with encrypted file storage, hidden volumes, a CLI, a FUSE layer, an audit tool and a reproducible evaluation. The measurements agree with the design argument: populated and empty vaults, and used and unused slots, are statistically alike. The main open problems are those every deniable file system faces, a stronger adversary who sees several snapshots and a host system that leaks. Future work includes a write-only ORAM mode, more than two hidden levels with random-looking capacity proportions, and an independent security review.</p>
+</section>
+<section id="reproducing-this-report" class="level2 unnumbered">
+<h2 class="unnumbered anchored" data-anchor-id="reproducing-this-report">Reproducing this report</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">-e</span> <span class="st">'.[dev]'</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pytest</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> bench/run_eval.py</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">quarto</span> render index.qmd</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+
+</section>
+
+<div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" role="doc-bibliography" id="quarto-bibliography"><h2 class="anchored quarto-appendix-heading">References</h2><div id="refs" class="references csl-bib-body hanging-indent" role="list">
+<div id="ref-anderson1998stegfs" class="csl-entry" role="listitem">
+Anderson, Ross J., Roger M. Needham, and Adi Shamir. 1998. <span>“The Steganographic File System.”</span> <em>Information Hiding, Second International Workshop</em> (Portland, Oregon, USA), Lecture notes in computer science, vol. 1525: 73–82.
+</div>
+<div id="ref-rfc9106" class="csl-entry" role="listitem">
+Biryukov, Alex, Daniel Dinu, Dmitry Khovratovich, and Simon Josefsson. 2021. <em>Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications</em>. RFC No. 9106. Internet Research Task Force.
+</div>
+<div id="ref-blass2014hive" class="csl-entry" role="listitem">
+Blass, Erik-Oliver, Travis Mayberry, Guevara Noubir, and Kaan Onarlioglu. 2014. <span>“Toward Robust Hidden Volumes Using Write-Only Oblivious <span>RAM</span>.”</span> <em>Proceedings of the 2014 ACM SIGSAC Conference on Computer and Communications Security (CCS)</em>, 203–14.
+</div>
+<div id="ref-czeskis2008tattling" class="csl-entry" role="listitem">
+Czeskis, Alexei, David J. St. Hilaire, Karl Koscher, Steven D. Gribble, Tadayoshi Kohno, and Bruce Schneier. 2008. <span>“Defeating Encrypted and Deniable File Systems: <span>TrueCrypt</span> V5.1a and the Case of the Tattling <span>OS</span> and Applications.”</span> <em>3rd USENIX Workshop on Hot Topics in Security (HotSec 08)</em> (San Jose, CA).
+</div>
+<div id="ref-peters2015defy" class="csl-entry" role="listitem">
+Peters, Timothy M., Mark A. Gondree, and Zachary N. J. Peterson. 2015. <span>“<span>DEFY</span>: A Deniable, Encrypted File System for Log-Structured Storage.”</span> <em>22nd Annual Network and Distributed System Security Symposium (NDSS)</em>. <a href="https://doi.org/10.14722/ndss.2015.23078">https://doi.org/10.14722/ndss.2015.23078</a>.
+</div>
+</div></section></div></main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
+
+
+
+
+</body></html>
