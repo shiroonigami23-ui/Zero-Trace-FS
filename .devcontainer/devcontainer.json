@@ -1,5 +1,5 @@
 {
-  "name": "Zero-Trace FS \u2014 Phantom Vault",
-  "image": "mcr.microsoft.com/devcontainers/python:1-3.11",
-  "postCreateCommand": "pip install cryptography"
+  "name": "Zero-Trace FS",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12",
+  "postCreateCommand": "pip install -e '.[dev]'"
 }

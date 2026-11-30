@@ -3,3 +3,15 @@ drive/
 sample_data/
 vault.bin
 *.ipynb
+
+/.quarto/
+**/*.quarto_ipynb
+/_manuscript/
+/index_files/
+/index.tex
+/index.log
+/index.pdf
+__pycache__/
+.pytest_cache/
+.coverage
+*.egg-info/

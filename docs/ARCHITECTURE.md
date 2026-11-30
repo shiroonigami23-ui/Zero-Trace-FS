@@ -1,43 +1,62 @@
-# 🏗 Architecture — Zero-Trace FS — Phantom Vault
+# Architecture
 
-> Part of [Zero-Trace-FS](https://github.com/shiroonigami23-ui/Zero-Trace-FS). Back to the [README](../README.md).
+Back to the [README](../README.md). Formal description and evaluation: [the report](https://shiroonigami23-ui.github.io/Zero-Trace-FS/).
 
-## 1. System Overview
+## Vault layout
 
-The engine treats the vault as an array of blocks; every write fills a block with AES-GCM ciphertext so used and unused blocks look the same. The indexer (itself encrypted) records block ownership.
+```text
+slot 0      salt (first 32 bytes) + noise
+slots 1..R  region 0  (volume A, e.g. outer)
+slots ..    region 1  (volume B, e.g. hidden)
+```
+
+No header, no magic, no cleartext index. `levels` (default 2) and the KDF profile are not stored; they are part of the format and supplied by the caller.
+
+## Volume internals
 
 ```mermaid
 flowchart LR
-  PW[Password] --> KDF[PBKDF2-HMAC] --> K[Master key]
-  F[File] --> ENC[AES-GCM per block]
-  K --> ENC
-  ENC --> V[(vault.bin\nlooks like random noise)]
-  IDX[Encrypted index] --> V
+  PW[password] --> A[Argon2id + salt]
+  A --> H[HKDF-SHA256]
+  H --> KE[encryption key]
+  H --> KP[permutation key]
+  KP --> P[keyed permutation of region slots]
+  KE --> G[AES-256-GCM per 4 KiB record]
+  P --> S[(slot = start + perm of logical block)]
+  G --> S
 ```
 
-## 2. Components
+* Record = 12-byte random nonce | 4068-byte ciphertext | 16-byte tag. AAD binds the logical block number.
+* Logical blocks `0..` hold the compressed JSON index (directories, files as run-length-encoded block lists, free list). File data is allocated from the last logical block downwards, so index and data grow towards each other.
+* Opening a volume decrypts logical block 0; an authentication failure raises `VaultAuthError`, identical for "wrong password" and "no volume".
 
-| Component | Location | Responsibility |
-|---|---|---|
-| **Engine** | `core/engine.py` | Vault, KDF, block crypto |
-| **Indexer** | `core/indexer.py` | File → blocks map |
+## Write path
 
-## 3. Data / Control Flow
+1. allocate blocks (free list first, then from the top), write new data records
+2. update the in-memory index and write it (`commit`)
+3. overwrite blocks freed since the last commit with fresh noise
+4. `fsync`
 
-1. Initialise vault with random data.
-2. Derive key from password.
-3. Encrypt file chunks into free blocks; update index.
+## Modules
 
-## 4. Key Design Decisions
+| Module | Role |
+|---|---|
+| `ztfs/vault.py` | format, regions, permutation, index, file and directory API |
+| `ztfs/kdf.py` | Argon2id profiles, HKDF key separation |
+| `ztfs/fuseops.py` | POSIX operations; `mount()` plugs them into fusepy |
+| `ztfs/cli.py` | `ztfs` command |
+| `ztfs/analysis.py` | entropy, chi-square, bit balance, repeated-block checks |
+| `app.py` | Streamlit front end |
+| `bench/run_eval.py` | reproduces the paper's tables and figures |
+
+## Design decisions
 
 | Decision | Rationale |
 |---|---|
-| Random fill | Hides how much data is stored |
+| Disjoint regions per volume | removes the "outer writes destroy hidden data" hazard at the cost of capacity |
+| Keyed permutation instead of random offsets | placement is deterministic per password, collision-free and needs no stored map |
+| Index inside the same record format | nothing in the file distinguishes metadata from data |
+| Random nonce per write | no counter state to store or leak |
+| Argon2id with fixed profiles | no header to hold parameters |
 
-## 5. Known Limitations
-
-- Early prototype — not for real secrets yet
-
-
----
-*Last updated: 2026-11-14*
+Limits are listed in [SECURITY.md](../SECURITY.md).

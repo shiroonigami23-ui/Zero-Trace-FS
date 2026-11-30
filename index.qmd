@@ -1,0 +1,135 @@
+---
+title: "Zero-Trace FS: A Header-less Deniable Block Vault with Keyed Slot Permutations"
+author:
+  - name: Aryan Singh Chandel
+    email: shiroonigami23@gmail.com
+    affiliation: Rustamji Institute of Technology, Gwalior, India
+    orcid: 0009-0007-2131-9570
+keywords: [deniable encryption, plausible deniability, hidden volumes, authenticated encryption, Argon2id, file systems]
+abstract: |
+  Encrypting a file hides its contents but not the fact that something is hidden. Deniable file systems aim to remove that second signal. This report describes Zero-Trace FS, a small, open-source deniable vault in Python. A vault is one file of uniformly random bytes with no header, magic number or visible structure. Each volume is bound to a password through Argon2id, stores its data as AES-256-GCM records in a keyed pseudo-random permutation of the slots of its own region, and keeps its index inside the same encrypted blocks. Two volumes in disjoint regions give a TrueCrypt-style outer/hidden pair with no possibility of one overwriting the other. We evaluate the format empirically (byte statistics of populated versus fresh vaults, used versus unused slots, throughput and unlock latency), state precisely what it does and does not protect against, and list its known limits, in particular multi-snapshot adversaries and leakage from the surrounding operating system. The implementation, tests and evaluation scripts are included.
+bibliography: references.bib
+number-sections: true
+---
+
+## Introduction
+
+Disk encryption protects confidentiality, but an encrypted volume announces itself. An adversary who can compel a user to reveal a key learns that there was something to reveal, and the user has no credible way to say the volume is empty. Deniable file systems attack this problem: the stored bytes should be consistent with there being no further data at all. The idea goes back to the steganographic file system of Anderson, Needham and Shamir [@anderson1998stegfs], whose second construction fills a partition with random data and hides files inside it so that an attacker without the key cannot tell whether a file exists, even with complete access to the hardware and software.
+
+Zero-Trace FS is a compact implementation of that idea built for study and for personal use on a single file. It has three design goals:
+
+1. **No structure.** The vault has no header, signature, version field or cleartext index. Any byte range is compatible with uniform noise.
+2. **Independence of volumes.** Several passwords can open several volumes in one vault, and creating or writing one cannot damage another.
+3. **Integrity.** Every record is authenticated, so corruption and tampering are detected instead of silently returning wrong data.
+
+This report is the v1.0 write-up of the project. It documents the format (@sec-design), the implementation (@sec-impl), an experimental evaluation (@sec-eval), the threat model (@sec-threat) and related work (@sec-related).
+
+## Design {#sec-design}
+
+### Vault layout
+
+A vault is a file whose length is a multiple of the block size $B = 4096$ bytes and whose content is initially read from the operating system's cryptographic random source. Slot 0 stores a 32-byte salt in its first bytes. The remaining $N-1$ slots are divided into $L$ equal, contiguous regions (default $L=2$). A volume lives in one region and never touches another.
+
+Because the salt is itself random, slot 0 is indistinguishable from every other slot. Nothing in the file records $L$, the KDF parameters, or whether any volume exists.
+
+### Keys
+
+For a password $p$ and vault salt $s$, the volume key material is $K = \mathrm{Argon2id}(p, s)$ with 64 output bytes, using the Argon2id variant standardised in RFC 9106 [@rfc9106]. HKDF-SHA-256 then derives two independent 256-bit keys: an AES-GCM key $K_{enc}$ and a permutation key $K_{perm}$. The default profile is $t=3$ passes, 64 MiB of memory and 4 lanes; a `paranoid` profile uses 256 MiB. Since the format has no header, the profile is part of the format and must be supplied when a volume is opened.
+
+### Slots and the keyed permutation
+
+Within its region of $R$ slots, a volume owns a pseudo-random permutation $\pi$ of $\{0,\dots,R-1\}$, produced by a Fisher–Yates shuffle driven by SHAKE-256 keyed with $K_{perm}$. Logical block $j$ is stored in physical slot $\mathrm{start}+\pi(j)$. Consequently the physical positions used by a volume depend on its password, so an observer sees neither contiguous files nor a predictable index location.
+
+Each slot holds one record: a random 12-byte nonce, 4068 bytes of ciphertext and a 16-byte GCM tag. The associated data binds the logical block number, so moving a valid record to a different position fails authentication. Overhead is $1-4068/4096 \approx 0.68\%$ of the capacity.
+
+### Index and allocation
+
+The index (a compressed JSON map of directories and files to block lists, plus the free list) is stored in the same record format from logical block 0 upwards. File data is allocated from the last logical block downwards. The two ranges grow towards each other, and an allocation that would collide with the index raises a `VaultFullError`. A volume is found by decrypting logical block 0 with the derived key: success means the volume exists, an authentication failure means *wrong password or no volume here*. The two cases produce the same error, byte for byte.
+
+### Hidden volumes
+
+Creating a volume in region 0 with one password and in region 1 with another yields an outer and a hidden volume. Their slots are disjoint by construction, which removes the classic hidden-volume hazard that writing to the outer volume overwrites hidden data. The price is capacity: each volume can use at most $1/L$ of the vault. A user who is compelled can disclose the outer password; the hidden region is then a set of slots that are indistinguishable from the unused remainder of the outer volume.
+
+### Deletion and scrubbing
+
+Deleting a file overwrites its slots with fresh random bytes after the new index has been committed, so stale ciphertext does not remain and a crash cannot leave the index pointing at erased blocks. `scrub` rewrites all free slots of a region so that later writes are not the only slots that ever change. Destroying slot 0 crypto-erases every volume at once.
+
+## Implementation {#sec-impl}
+
+The code is a Python package (`ztfs`) of about 1,000 lines over the `cryptography` library:
+
+| Module | Purpose |
+|---|---|
+| `ztfs/vault.py` | format, regions, permutation, index, block I/O, file API |
+| `ztfs/kdf.py` | Argon2id profiles and HKDF key separation |
+| `ztfs/fuseops.py` | POSIX operations and FUSE mount |
+| `ztfs/cli.py` | `ztfs` command (`init`, `create`, `put`, `get`, `ls`, `rm`, `mv`, `scrub`, `audit`, `wipe`, `mount`) |
+| `ztfs/analysis.py` | noise statistics used by the audit command and the evaluation |
+| `app.py` | optional Streamlit interface |
+
+The suite of 41 automated tests covers round trips, wrong-password behaviour, hidden-volume coexistence, tamper and block-swap detection, secure deletion, block reuse, capacity limits, the command line, the FUSE operation layer (and a real kernel mount in continuous integration), and the statistical properties discussed next.
+
+## Evaluation {#sec-eval}
+
+All numbers come from `bench/run_eval.py` (raw output in `bench/results.json`) on a 2-core cloud virtual machine with Python 3.13 and the `fast` KDF profile unless stated otherwise.
+
+### Is a populated vault distinguishable from noise?
+
+We built 8 MiB vaults holding one outer and one hidden volume with 1.5 MB of plaintext each, choosing plaintext that is as regular as possible, and compared them with a never-written vault. For each we report Shannon entropy, the chi-square statistic of the byte histogram standardised to $z=(\chi^2-255)/\sqrt{510}$ (approximately $N(0,1)$ for uniform data), the fraction of one bits, and the number of repeated 4 KiB blocks.
+
+| Plaintext | Entropy (bits/byte) | $z$ | one-bit fraction | repeated blocks |
+|---|---|---|---|---|
+| none (fresh vault) | 7.999979 | -0.53 | 0.50007 | 0 |
+| zeros | 7.999973 | 2.42 | 0.49996 | 0 |
+| repeated text | 7.999980 | -0.90 | 0.50010 | 0 |
+| counting bytes 0–255 | 7.999981 | -1.63 | 0.50005 | 0 |
+| random | 7.999975 | 1.69 | 0.50005 | 0 |
+
+: Byte statistics of the whole vault file. {#tbl-noise}
+
+All $|z|$ values are within the range expected for uniform data and no 4 KiB block repeats, even when the plaintext is a long run of identical bytes. This is the expected consequence of authenticated encryption with a fresh random nonce per record. It is evidence consistent with, not a proof of, indistinguishability; the argument rests on the security of AES-GCM.
+
+### Used versus unused slots
+
+An adversary comparing the slots that hold data with those that do not would hope to find a difference. Over 60 independent vaults, each with 900 kB of zero bytes stored, the standardised chi-square of the concatenated used slots had mean 0.29 (standard deviation 1.09) and of the unused slots mean -0.10 (standard deviation 0.93); both match the standard-normal null (@fig-used).
+
+![Distribution of the standardised chi-square statistic for used versus unused slots across 60 vaults.](docs/figures/used_vs_free.png){#fig-used width=70%}
+
+### Throughput and unlock time
+
+Writes include an authenticated encryption per 4 KiB record plus an index commit and `fsync`; reads include one decryption per record.
+
+![Read and write throughput by file size.](docs/figures/throughput.png){#fig-thr width=70%}
+
+Reads sustained roughly 400–670 MiB/s and writes 70–320 MiB/s in these runs (@fig-thr); small files are dominated by the fixed cost of the index commit. Unlocking is dominated by Argon2id: the default profile took about 0.11 s and the `paranoid` profile about 0.69 s on this machine, against under 1 ms for the test-only `fast` profile. These figures are from one machine and one run set and are meant as orders of magnitude.
+
+## Threat model and limits {#sec-threat}
+
+**What is protected.** Against an adversary who obtains a single copy of the vault file and has no password: contents, file names, sizes, directory structure and the number of volumes are hidden; tampering with any record is detected; wrong-password and no-volume cases cannot be told apart.
+
+**What is not protected.**
+
+* *Multiple snapshots.* An adversary who sees the vault at two points in time sees which slots changed. Writes concentrate on a volume's own slots, so this can reveal that a hidden region is in use. Schemes designed for this stronger adversary pay a real cost, for example the write-only ORAM of HIVE [@blass2014hive] and the log-structured design of DEFY [@peters2015defy]. Zero-Trace FS offers only a mitigation: `scrub` rewrites all free slots of a region so the pattern of changes is wider than the live data.
+* *The environment.* Czeskis et al. showed that the operating system and applications leak evidence of hidden data through recent-file lists, indexers and logs even when the file system itself is deniable [@czeskis2008tattling]. Zero-Trace FS does nothing about this and cannot.
+* *Rollback and truncation.* An older copy of the vault is internally consistent, so replacing the file by an earlier snapshot is not detected.
+* *Existence of the vault file.* A 64 MiB file of random bytes is itself suspicious on some systems.
+* *Memory and weak passwords.* Keys live in Python memory and are not zeroised. Security against password guessing is limited by the password and by Argon2id's cost.
+* *Capacity leak by design.* With the default two regions each volume can use at most half of the vault, and an adversary who learns the format learns that.
+* *No independent audit.* The code and design have only been reviewed by the author.
+
+## Related work {#sec-related}
+
+The steganographic file system [@anderson1998stegfs] is the common ancestor; its randomised-partition construction is the model for the vault. DEFY [@peters2015defy] targets flash storage with a log-structured design and considers a snapshot adversary with several deniability levels, and HIVE [@blass2014hive] gives hidden volumes with security definitions against multi-snapshot adversaries using a write-only ORAM. The practical weaknesses of deployed hidden volumes are documented by Czeskis et al. [@czeskis2008tattling]. Zero-Trace FS deliberately sits at the simple end: it reproduces the single-snapshot guarantees with a small, testable code base and states its limits openly.
+
+## Conclusion
+
+Zero-Trace FS v1.0 delivers a complete vault with encrypted file storage, hidden volumes, a CLI, a FUSE layer, an audit tool and a reproducible evaluation. The measurements agree with the design argument: populated and empty vaults, and used and unused slots, are statistically alike. The main open problems are those every deniable file system faces, a stronger adversary who sees several snapshots and a host system that leaks. Future work includes a write-only ORAM mode, more than two hidden levels with random-looking capacity proportions, and an independent security review.
+
+## Reproducing this report {.unnumbered}
+
+```bash
+pip install -e '.[dev]'
+pytest
+python bench/run_eval.py
+quarto render index.qmd
+```

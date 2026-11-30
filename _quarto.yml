@@ -1,0 +1,24 @@
+project:
+  type: manuscript
+  render:
+    - index.qmd
+
+manuscript:
+  article: index.qmd
+
+execute:
+  freeze: auto
+
+format:
+  html:
+    toc: true
+    theme: cosmo
+    code-copy: true
+    mermaid:
+      theme: neutral
+  pdf:
+    keep-tex: true
+    pdf-engine: pdflatex
+    documentclass: article
+    geometry: margin=1in
+    colorlinks: true

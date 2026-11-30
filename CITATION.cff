@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use Zero-Trace FS, please cite it as below."
+title: "Zero-Trace FS: A Header-less Deniable Block Vault with Keyed Slot Permutations"
+type: software
+version: 1.0.0
+date-released: 2026-11-30
+license: MIT
+authors:
+  - family-names: Chandel
+    given-names: Aryan Singh
+    email: shiroonigami23@gmail.com
+    orcid: "https://orcid.org/0009-0007-2131-9570"
+repository-code: "https://github.com/shiroonigami23-ui/Zero-Trace-FS"
+url: "https://shiroonigami23-ui.github.io/Zero-Trace-FS/"
+keywords: [deniable encryption, hidden volumes, plausible deniability, Argon2id, AES-GCM]

@@ -1,37 +1,27 @@
-# 🗺 Roadmap — Zero-Trace FS — Phantom Vault
+# Roadmap
 
-> Back to the [README](../README.md).
+Back to the [README](../README.md).
 
-## Where the project stands
+## v0.1 Foundation (done)
+- [x] Random vault initialisation, key derivation, engine and indexer skeleton
 
-Status: **active**.
+## v0.2 (done)
+- [x] Store and retrieve files end to end with an encrypted index
+- [x] Hidden volumes (two passwords, two volumes in one file)
+- [x] CLI: `ztfs put/get/ls` and more
 
-## Milestones
+## v1.0 (done)
+- [x] FUSE mount (operation layer unit-tested; real mount exercised in CI)
+- [x] Argon2id KDF
+- [x] Security review and tests (`SECURITY.md`, 41 tests, noise-statistics checks)
+- [x] Paper-style report published with GitHub Pages
 
-### v0.1 — Foundation (done)
+## Next
+- [ ] Write-only ORAM mode for multi-snapshot resistance
+- [ ] More than two levels with irregular region sizes
+- [ ] Journalled index writes for crash safety
+- [ ] Independent security review
 
-- [x] Random vault init, key derivation, engine & indexer skeleton
-
-### v0.2
-
-- [ ] Store/retrieve files end-to-end with an encrypted index
-- [ ] Hidden volumes (two passwords, two vaults in one file)
-- [ ] CLI: `ztfs put/get/ls`
-
-### v1.0
-
-- [ ] FUSE mount
-- [ ] Argon2id KDF
-- [ ] Security review and tests
-
-## 🔭 Long-term Vision
+## Vision
 
 Plausibly deniable storage that anyone can audit.
-
-## How to help
-
-Pick any unchecked item, open an issue to discuss the approach, then send a PR. Items in the earliest unfinished milestone are the highest priority.
-
-
----
-*Last updated: 2026-11-14*

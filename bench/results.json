@@ -1,0 +1,103 @@
+{
+  "noise": [
+    {
+      "plaintext": "fresh (never written)",
+      "bytes": 8388608,
+      "entropy_bits_per_byte": 7.999979113742318,
+      "chi2": 242.93231201171875,
+      "chi2_z": -0.5343662058237642,
+      "bit_balance": 0.5000741481781006,
+      "duplicate_blocks": 0
+    },
+    {
+      "plaintext": "zeros",
+      "bytes": 8388608,
+      "entropy_bits_per_byte": 7.999973386125583,
+      "chi2": 309.63128662109375,
+      "chi2_z": 2.4191140323924043,
+      "bit_balance": 0.499963715672493,
+      "duplicate_blocks": 0
+    },
+    {
+      "plaintext": "repeated text",
+      "bytes": 8388608,
+      "entropy_bits_per_byte": 7.999979823318943,
+      "chi2": 234.56982421875,
+      "chi2_z": -0.9046633893037873,
+      "bit_balance": 0.5001002252101898,
+      "duplicate_blocks": 0
+    },
+    {
+      "plaintext": "counting bytes",
+      "bytes": 8388608,
+      "entropy_bits_per_byte": 7.999981245519668,
+      "chi2": 218.14349365234375,
+      "chi2_z": -1.6320335325243693,
+      "bit_balance": 0.500047504901886,
+      "duplicate_blocks": 0
+    },
+    {
+      "plaintext": "random",
+      "bytes": 8388608,
+      "entropy_bits_per_byte": 7.999974774458683,
+      "chi2": 293.25201416015625,
+      "chi2_z": 1.693827657106244,
+      "bit_balance": 0.5000547468662262,
+      "duplicate_blocks": 0
+    }
+  ],
+  "used_vs_free": {
+    "used_mean": 0.2903383822906942,
+    "used_sd": 1.0937803639537844,
+    "free_mean": -0.09736459276782876,
+    "free_sd": 0.9315791735992248,
+    "trials": 60
+  },
+  "throughput": [
+    {
+      "mb": 0.1,
+      "write_mb_s": 70.52574118877976,
+      "read_mb_s": 604.3756799037602
+    },
+    {
+      "mb": 0.5,
+      "write_mb_s": 162.84867937767584,
+      "read_mb_s": 619.5172721732802
+    },
+    {
+      "mb": 2,
+      "write_mb_s": 175.5951688502955,
+      "read_mb_s": 667.0689092276983
+    },
+    {
+      "mb": 8,
+      "write_mb_s": 317.596316740005,
+      "read_mb_s": 416.65403684002166
+    }
+  ],
+  "unlock": {
+    "standard": {
+      "iterations": 3,
+      "lanes": 4,
+      "memory_cost": 65536,
+      "unlock_s": 0.10535306999997829
+    },
+    "paranoid": {
+      "iterations": 4,
+      "lanes": 4,
+      "memory_cost": 262144,
+      "unlock_s": 0.6946817609999698
+    },
+    "fast": {
+      "iterations": 1,
+      "lanes": 1,
+      "memory_cost": 1024,
+      "unlock_s": 0.0007826570000020183
+    }
+  },
+  "format": {
+    "block_size": 4096,
+    "payload": 4068,
+    "overhead_pct": 0.68359375
+  }
+}
